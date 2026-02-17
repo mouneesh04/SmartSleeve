@@ -1,6 +1,7 @@
 'use client';
 
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState } from 'react';
+import { useFormStatus } from 'react-dom';
 import { getAIAssessment, FormState } from './actions';
 import { BrainCircuit, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -51,7 +52,7 @@ function ResultDisplay({ result }: { result: FormState['result'] }) {
 }
 
 export default function AssessmentPage() {
-  const [state, formAction] = useFormState(getAIAssessment, initialState);
+  const [state, formAction] = useActionState(getAIAssessment, initialState);
 
   return (
     <div className="mt-4">
