@@ -71,7 +71,11 @@ export function useSimulatedData() {
 
       // Potentially add a new alert
       if (Math.random() < 0.1) {
-        setAlerts((prev) => [generateRandomAlert(prev[0].id + 1), ...prev].slice(0, 5));
+        setAlerts((prev) => {
+          const maxId = prev.length > 0 ? Math.max(...prev.map((a) => a.id)) : 0;
+          const newAlert = generateRandomAlert(maxId + 1);
+          return [newAlert, ...prev].slice(0, 5);
+        });
       }
     }, 2000);
 
