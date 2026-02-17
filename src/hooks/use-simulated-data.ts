@@ -3,11 +3,6 @@
 import { useState, useEffect } from 'react';
 import type { LiveExpansionData, WeeklyStrainData, Alert, MuscleHeatmapData } from '@/lib/types';
 
-const initialLiveExpansion: LiveExpansionData = Array.from({ length: 10 }, (_, i) => ({
-  time: `${10 - i}s ago`,
-  expansion: Math.random() * 20 + 70,
-}));
-
 const muscleZones = ['Bicep', 'Tricep', 'Deltoid', 'Pectoral', 'Latissimus', 'Quadricep', 'Hamstring'];
 
 const generateRandomAlert = (id: number): Alert => ({
@@ -19,18 +14,18 @@ const generateRandomAlert = (id: number): Alert => ({
 });
 
 export function useSimulatedData() {
-  const [liveExpansion, setLiveExpansion] = useState<LiveExpansionData>(initialLiveExpansion);
-  const [severity, setSeverity] = useState(35);
-  const [symmetry, setSymmetry] = useState(92);
-  const [tilt, setTilt] = useState(5);
-  const [alerts, setAlerts] = useState<Alert[]>(() => [generateRandomAlert(1), generateRandomAlert(2)]);
+  const [liveExpansion, setLiveExpansion] = useState<LiveExpansionData>([]);
+  const [severity, setSeverity] = useState(0);
+  const [symmetry, setSymmetry] = useState(0);
+  const [tilt, setTilt] = useState(0);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
   const [heatmapData, setHeatmapData] = useState<MuscleHeatmapData>({
-    bicep_left: 20,
-    bicep_right: 25,
-    tricep_left: 10,
-    tricep_right: 15,
-    deltoid_left: 30,
-    deltoid_right: 28,
+    bicep_left: 0,
+    bicep_right: 0,
+    tricep_left: 0,
+    tricep_right: 0,
+    deltoid_left: 0,
+    deltoid_right: 0,
   });
 
   const weeklyStrain: WeeklyStrainData = [
@@ -44,6 +39,26 @@ export function useSimulatedData() {
   ];
 
   useEffect(() => {
+    // Set initial random values on client mount to avoid hydration errors
+    setLiveExpansion(
+      Array.from({ length: 10 }, (_, i) => ({
+        time: `${10 - i}s ago`,
+        expansion: Math.random() * 20 + 70,
+      }))
+    );
+    setSeverity(35);
+    setSymmetry(92);
+    setTilt(5);
+    setAlerts([generateRandomAlert(1), generateRandomAlert(2)]);
+    setHeatmapData({
+      bicep_left: 20,
+      bicep_right: 25,
+      tricep_left: 10,
+      tricep_right: 15,
+      deltoid_left: 30,
+      deltoid_right: 28,
+    });
+
     const interval = setInterval(() => {
       // Update live expansion
       setLiveExpansion((prev) => {
