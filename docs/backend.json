@@ -1,0 +1,318 @@
+{
+  "entities": {
+    "UserProfile": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "UserProfile",
+      "type": "object",
+      "description": "Represents a user's profile information within the Smart Sleeve application, including personal details and activity type. Authentication data is managed by an external system.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the UserProfile entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The full name of the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address, used for contact. Must be unique.",
+          "format": "email"
+        },
+        "role": {
+          "type": "string",
+          "description": "The role of the user within the system (e.g., 'User', 'Trainer', 'Admin')."
+        },
+        "age": {
+          "type": "number",
+          "description": "The age of the user in years."
+        },
+        "height": {
+          "type": "number",
+          "description": "The height of the user in centimeters."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The weight of the user in kilograms."
+        },
+        "activityType": {
+          "type": "string",
+          "description": "The primary activity or sport type of the user, relevant for personalized calibration."
+        },
+        "baselineCalibrationStatus": {
+          "type": "boolean",
+          "description": "Indicates whether the user has completed their initial baseline calibration."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when the user profile was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "role",
+        "age",
+        "height",
+        "weight",
+        "activityType",
+        "baselineCalibrationStatus",
+        "createdAt"
+      ]
+    },
+    "UserBaselineData": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "UserBaselineData",
+      "type": "object",
+      "description": "Stores the personalized baseline calibration data for a user, determined by Particle Swarm Optimization (PSO).",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the UserBaselineData entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile. (Relationship: UserProfile 1:N UserBaselineData)"
+        },
+        "optimalExpansion": {
+          "type": "number",
+          "description": "The optimal muscle expansion value determined during calibration."
+        },
+        "optimalTilt": {
+          "type": "number",
+          "description": "The optimal posture tilt value determined during calibration."
+        },
+        "optimalPressure": {
+          "type": "number",
+          "description": "The optimal pressure value determined during calibration."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when this baseline data was recorded.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "optimalExpansion",
+        "optimalTilt",
+        "optimalPressure",
+        "createdAt"
+      ]
+    },
+    "SensorReading": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "SensorReading",
+      "type": "object",
+      "description": "Captures real-time sensor data received from an ESP32 wearable device, along with calculated severity scores.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the SensorReading entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile. (Relationship: UserProfile 1:N SensorReading)"
+        },
+        "muscleZone": {
+          "type": "string",
+          "description": "The specific muscle zone from which the sensor data was collected (e.g., 'bicep', 'quadricep')."
+        },
+        "expansionValue": {
+          "type": "number",
+          "description": "The measured muscle expansion value."
+        },
+        "tiltValue": {
+          "type": "number",
+          "description": "The measured posture tilt value."
+        },
+        "pressureValue": {
+          "type": "number",
+          "description": "The measured pressure value."
+        },
+        "severityScore": {
+          "type": "number",
+          "description": "The calculated severity score based on deviation from baseline, indicating potential injury risk."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "The exact time when the sensor data was recorded.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "muscleZone",
+        "expansionValue",
+        "tiltValue",
+        "pressureValue",
+        "severityScore",
+        "timestamp"
+      ]
+    },
+    "Alert": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Alert",
+      "type": "object",
+      "description": "Records triggered alerts and feedback based on real-time sensor data and risk assessment.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Alert entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile. (Relationship: UserProfile 1:N Alert)"
+        },
+        "muscleZone": {
+          "type": "string",
+          "description": "The specific muscle zone associated with the alert."
+        },
+        "riskLevel": {
+          "type": "string",
+          "description": "The classification of the risk (e.g., 'Low', 'Medium', 'High')."
+        },
+        "message": {
+          "type": "string",
+          "description": "A descriptive message explaining the alert or recommended action."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "The exact time when the alert was triggered.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "muscleZone",
+        "riskLevel",
+        "message",
+        "timestamp"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/userProfiles/{userId}",
+        "definition": {
+          "entityName": "UserProfile",
+          "schema": {
+            "$ref": "#/backend/entities/UserProfile"
+          },
+          "description": "Stores user profile information. The `userId` in the path corresponds to the Firebase Authentication UID. Includes denormalized `assignedTrainers` array for trainer monitoring authorization and the user's `role` for application-specific logic.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user, matching their Firebase Authentication UID."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/userProfiles/{userId}/baselineData/{baselineDataId}",
+        "definition": {
+          "entityName": "UserBaselineData",
+          "schema": {
+            "$ref": "#/backend/entities/UserBaselineData"
+          },
+          "description": "Contains personalized baseline calibration data for a specific user. The `userId` is denormalized in both the path and the document for authorization independence and efficient ownership checks.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user to whom this baseline data belongs."
+            },
+            {
+              "name": "baselineDataId",
+              "description": "The unique identifier for a specific set of baseline calibration data."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/userProfiles/{userId}/sensorReadings/{sensorReadingId}",
+        "definition": {
+          "entityName": "SensorReading",
+          "schema": {
+            "$ref": "#/backend/entities/SensorReading"
+          },
+          "description": "Stores real-time sensor data and calculated severity scores from the ESP32 wearable. The `userId` is denormalized in both the path and the document for authorization independence and efficient ownership checks.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user to whom this sensor reading belongs."
+            },
+            {
+              "name": "sensorReadingId",
+              "description": "The unique identifier for a specific sensor reading record."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/userProfiles/{userId}/alerts/{alertId}",
+        "definition": {
+          "entityName": "Alert",
+          "schema": {
+            "$ref": "#/backend/entities/Alert"
+          },
+          "description": "Records triggered alerts and feedback based on real-time sensor data and risk assessment. The `userId` is denormalized in both the path and the document for authorization independence and efficient ownership checks.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user to whom this alert belongs."
+            },
+            {
+              "name": "alertId",
+              "description": "The unique identifier for a specific alert record."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/adminRoles/{adminId}",
+        "definition": {
+          "entityName": "AdminRole",
+          "schema": {
+            "$ref": "#/backend/entities/AdminRole"
+          },
+          "description": "Marker collection for global admin roles. The existence of a document here (with `adminId` matching `request.auth.uid`) grants administrative privileges. Used for security rule `exists()` checks, following the 'Existence over Content' principle.",
+          "params": [
+            {
+              "name": "adminId",
+              "description": "The unique identifier of the user who has global administrator privileges."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/trainerRoles/{trainerId}",
+        "definition": {
+          "entityName": "TrainerRole",
+          "schema": {
+            "$ref": "#/backend/entities/TrainerRole"
+          },
+          "description": "Marker collection for global trainer roles. The existence of a document here (with `trainerId` matching `request.auth.uid`) grants trainer privileges. Used for security rule `exists()` checks, following the 'Existence over Content' principle.",
+          "params": [
+            {
+              "name": "trainerId",
+              "description": "The unique identifier of the user who has global trainer privileges."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The recommended Firestore structure for the Smart Sleeve application is designed with strict adherence to the core design principles: Authorization Independence, Clarity of Intent, DBAC, QAPs, and Invariants. This structure prioritizes security, scalability, and debuggability by leveraging structural segregation and denormalized authorization contexts.\n\n**Authorization Independence via Denormalization:**\n*   For `UserBaselineData`, `SensorReading`, and `Alert` entities, the `userId` is deliberately included in both the Firestore path (e.g., `/userProfiles/{userId}/baselineData/{baselineDataId}`) and within the document's `userId` field. This critical denormalization ensures that all necessary authorization context is available directly within the document being accessed, eliminating the need for expensive and rule-breaking `get()` calls to parent documents in security rules. For example, to check ownership of a `SensorReading`, the rule simply compares `request.auth.uid` with the `{userId}` in the path and `resource.data.userId` in the document, allowing atomic writes and simplifying rule logic significantly.\n*   For trainer access to multiple user profiles, the `UserProfile` documents at `/userProfiles/{userId}` will include an `assignedTrainers: string[]` array. This denormalizes the trainer-user relationship directly into the user profile document. A trainer can then securely list their assigned users by querying the `/userProfiles` collection and filtering documents where `request.auth.uid` is present in the `assignedTrainers` array. This avoids complex `get()` calls or multi-document reads in rules for `list` operations, directly supporting Authorization Independence and QAPs.\n*   Global administrative and trainer roles are handled through dedicated 'marker' collections: `/adminRoles/{adminId}` and `/trainerRoles/{trainerId}`. The mere existence of a document with a user's UID in these collections grants the respective global role. This approach, known as 'Existence over Content', provides a highly efficient and secure method for global role-based access control, as security rules can use `exists(/adminRoles/$(request.auth.uid))` without needing to read any document content.\n\n**QAPs (Rules are not Filters):**\n*   The use of path-based ownership (e.g., `/userProfiles/{userId}/baselineData/{baselineDataId}`) inherently supports QAPs for individual user data. A user can only `list` documents within their own `/userProfiles/{userId}/` subcollections, as the `userId` in the path must match `request.auth.uid` for access. This prevents broad, unindexed queries that would require rules to filter results client-side.\n*   For trainers monitoring multiple users, the `assignedTrainers` array in `UserProfile` documents enables efficient and secure `list` queries. Trainers can issue queries like `db.collection('userProfiles').where('assignedTrainers', 'array-contains', trainerUid)`, and security rules can validate that `request.auth.uid` is indeed the `trainerUid` performing the query and is allowed to see the listed data. This ensures that only authorized documents are returned, satisfying QAP requirements for multi-user access.\n\n**Structural Segregation:**\nEach collection (and subcollection) maintains a homogeneous security posture. For instance, all documents within `/userProfiles/{userId}/sensorReadings` are `SensorReading` entities belonging to `{userId}`, ensuring consistent access rules. This significantly simplifies security rules, as there's no need to differentiate between various types of data or access levels within a single collection."
+  }
+}

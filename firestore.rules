@@ -1,0 +1,150 @@
+rules_version = '2';
+
+/**
+ * Smart Sleeve Application - Firestore Security Rules
+ * 
+ * CORE PHILOSOPHY:
+ * This ruleset implements a strict user-ownership model combined with administrative overrides
+ * and delegated trainer access. It prioritizes Authorization Independence by leveraging 
+ * denormalized fields (like userId) within document paths and data to perform fast, 
+ * independent security checks without redundant document lookups.
+ * 
+ * DATA STRUCTURE:
+ * - /userProfiles/{userId}: The root document for a user's identity and monitoring settings.
+ * - /userProfiles/{userId}/[subcollections]: Private user data (Baseline, Sensor Readings, Alerts).
+ * - /adminRoles/{uid}: Marker collection for global administrative privileges.
+ * - /trainerRoles/{uid}: Marker collection for global trainer identification.
+ * 
+ * KEY SECURITY DECISIONS:
+ * 1. Ownership via Path: All user-specific data is nested under a path containing their UID.
+ * 2. Trainer Delegation: Access for trainers is managed via an 'assignedTrainers' array 
+ *    on the UserProfile document, allowing trainers to list and view their assigned athletes.
+ * 3. Role-Based Access (RBAC): Global Admin and Trainer roles are determined by the 
+ *    existence of a document in specific "marker" collections, optimizing for 'exists()' checks.
+ * 4. Relational Integrity: On creation, the system ensures that the internal 'userId' or 'id'
+ *    field matches the authenticated user's UID and the path parameter.
+ * 5. Prototyping Flexibility: Rules enforce WHO can access data but do not enforce 
+ *    strict schema shapes, facilitating rapid development.
+ */
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Helper Functions ---
+
+    /** @description Checks if the request is from an authenticated user. */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /** @description Checks if the authenticated user matches the provided ID. */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /** @description Checks if the document exists and the user is the owner. */
+    function isExistingOwner(userId) {
+      return resource != null && isOwner(userId);
+    }
+
+    /** @description Checks if the user has global admin privileges via marker collection. */
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid));
+    }
+
+    /** @description Checks if the user is a trainer via marker collection. */
+    function isTrainer() {
+      return isSignedIn() && exists(/databases/$(database)/documents/trainerRoles/$(request.auth.uid));
+    }
+
+    /** @description Checks if the authenticated user is in the assigned trainers list of a profile. */
+    function isAssignedTrainer(profileData) {
+      return isSignedIn() && isTrainer() && (request.auth.uid in profileData.assignedTrainers);
+    }
+
+    // --- Collection Rules ---
+
+    /**
+     * @description Rules for user profile documents. Allows owners and assigned trainers to read.
+     * @path /userProfiles/{userId}
+     * @allow (get) If auth.uid == userId OR auth.uid is in assignedTrainers array.
+     * @deny (update) If auth.uid != userId and user is not an Admin.
+     * @principle Ownership with delegated access via denormalized relationship array.
+     */
+    match /userProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin() || isAssignedTrainer(resource.data);
+      allow list: if isSignedIn(); // Filtered by queries (e.g., array-contains 'assignedTrainers')
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if (isExistingOwner(userId) || isAdmin()) && request.resource.data.id == resource.data.id;
+      allow delete: if isAdmin();
+
+      /**
+       * @description Personalized baseline calibration data.
+       * @path /userProfiles/{userId}/baselineData/{baselineDataId}
+       * @allow (create) If auth.uid == userId and data.userId matches path.
+       * @deny (list) If auth.uid does not match {userId} in the path.
+       * @principle Path-based ownership and relational consistency.
+       */
+      match /baselineData/{baselineDataId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if (isExistingOwner(userId) || isAdmin()) && request.resource.data.userId == resource.data.userId;
+        allow delete: if (isExistingOwner(userId) || isAdmin());
+      }
+
+      /**
+       * @description Real-time sensor data from wearable devices.
+       * @path /userProfiles/{userId}/sensorReadings/{sensorReadingId}
+       * @allow (create) If auth.uid == userId.
+       * @deny (delete) If request is not from the owner or an admin.
+       * @principle Ownership enforced via subcollection nesting.
+       */
+      match /sensorReadings/{sensorReadingId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if (isExistingOwner(userId) || isAdmin()) && request.resource.data.userId == resource.data.userId;
+        allow delete: if (isExistingOwner(userId) || isAdmin());
+      }
+
+      /**
+       * @description Risk alerts and feedback.
+       * @path /userProfiles/{userId}/alerts/{alertId}
+       * @allow (get) If user owns the parent profile.
+       * @deny (create) If data.userId does not match the authenticated user.
+       * @principle Immutable ownership field for relational integrity.
+       */
+      match /alerts/{alertId} {
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if (isExistingOwner(userId) || isAdmin()) && request.resource.data.userId == resource.data.userId;
+        allow delete: if (isExistingOwner(userId) || isAdmin());
+      }
+    }
+
+    /**
+     * @description Admin marker collection. Only admins can manage this collection.
+     * @path /adminRoles/{adminId}
+     * @allow (get) Any signed-in user (to verify roles).
+     * @deny (write) Any non-admin user.
+     * @principle Existence-over-content for high-performance role checks.
+     */
+    match /adminRoles/{adminId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    /**
+     * @description Trainer marker collection. Admins manage trainer status.
+     * @path /trainerRoles/{trainerId}
+     * @allow (get) Any signed-in user.
+     * @deny (write) Any non-admin user.
+     * @principle Global role identification via marker collection.
+     */
+    match /trainerRoles/{trainerId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin() || isTrainer();
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}
