@@ -1,9 +1,12 @@
-import { AlertTriangle, CheckCircle, Info, XCircle } from 'lucide-react';
+'use client';
+
+import { AlertTriangle, Info, XCircle, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import type { Alert } from '@/lib/types';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
 
 const riskIcons = {
   Low: <Info className="h-4 w-4" />,
@@ -23,18 +26,29 @@ const badgeVariants = {
   High: 'destructive',
 } as const;
 
-
-const alerts: Alert[] = [
-    { id: 10, riskLevel: 'High', muscleZone: 'Tricep', message: 'Sudden high strain detected.', timestamp: '10:32 AM' },
-    { id: 9, riskLevel: 'Medium', muscleZone: 'Bicep', message: 'Uneven load distribution.', timestamp: '10:31 AM' },
-    { id: 8, riskLevel: 'Low', muscleZone: 'Deltoid', message: 'Slight posture tilt noticed.', timestamp: '10:29 AM' },
-    { id: 7, riskLevel: 'High', muscleZone: 'Tricep', message: 'Exceeded strain threshold.', timestamp: '10:25 AM' },
-    { id: 6, riskLevel: 'Low', muscleZone: 'Pectoral', message: 'Minor strain variance.', timestamp: '10:22 AM' },
-    { id: 5, riskLevel: 'Medium', muscleZone: 'Hamstring', message: 'Abnormal pressure pattern.', timestamp: '10:19 AM' },
-];
-
-
 export default function HistoryPage() {
+  const { user } = useUser();
+  const db = useFirestore();
+
+  const alertsQuery = useMemoFirebase(() => {
+    if (!db || !user?.uid) return null;
+    return query(
+      collection(db, 'userProfiles', user.uid, 'alerts'),
+      orderBy('timestamp', 'desc'),
+      limit(50)
+    );
+  }, [db, user?.uid]);
+
+  const { data: alerts, isLoading } = useCollection(alertsQuery);
+
+  if (isLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
     <div className="mt-4">
       <Card>
@@ -53,19 +67,29 @@ export default function HistoryPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {alerts.map((alert) => (
-                 <TableRow key={alert.id}>
+              {alerts && alerts.length > 0 ? (
+                alerts.map((alert) => (
+                  <TableRow key={alert.id}>
                     <TableCell>
-                        <Badge variant={badgeVariants[alert.riskLevel]} className={cn('gap-1', riskColors[alert.riskLevel])}>
-                            {riskIcons[alert.riskLevel]}
-                            {alert.riskLevel}
-                        </Badge>
+                      <Badge variant={badgeVariants[alert.riskLevel as keyof typeof badgeVariants]} className={cn('gap-1', riskColors[alert.riskLevel as keyof typeof riskColors])}>
+                        {riskIcons[alert.riskLevel as keyof typeof riskIcons]}
+                        {alert.riskLevel}
+                      </Badge>
                     </TableCell>
                     <TableCell>{alert.muscleZone}</TableCell>
                     <TableCell>{alert.message}</TableCell>
-                    <TableCell className="text-right">{alert.timestamp}</TableCell>
-                 </TableRow>
-              ))}
+                    <TableCell className="text-right">
+                      {alert.timestamp?.toDate ? alert.timestamp.toDate().toLocaleString() : alert.timestamp}
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
+                    No alerts recorded yet.
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent>

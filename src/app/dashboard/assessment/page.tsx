@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect } from 'react';
 import { useFormStatus } from 'react-dom';
 import { getAIAssessment, FormState } from './actions';
 import { BrainCircuit, Loader2 } from 'lucide-react';
@@ -9,6 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { useUser, useFirestore } from '@/firebase';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
 
 const initialState: FormState = {
   status: 'idle',
@@ -21,7 +24,7 @@ function SubmitButton() {
   return (
     <Button type="submit" disabled={pending} className="w-full">
       {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BrainCircuit className="mr-2 h-4 w-4" />}
-      {pending ? 'Analyzing...' : 'Get AI Assessment'}
+      {pending ? 'Analyzing Biomechanics...' : 'Generate AI Risk Report'}
     </Button>
   );
 }
@@ -34,7 +37,7 @@ function ResultDisplay({ result }: { result: FormState['result'] }) {
       <CardHeader>
         <CardTitle>AI Risk Assessment Result</CardTitle>
         <CardDescription>
-          Risk Score: <span className="font-bold">{result.riskScore}/100</span> ({result.riskLevel})
+          Risk Score: <span className="font-bold text-primary">{result.riskScore}/100</span> ({result.riskLevel})
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -53,6 +56,33 @@ function ResultDisplay({ result }: { result: FormState['result'] }) {
 
 export default function AssessmentPage() {
   const [state, formAction] = useActionState(getAIAssessment, initialState);
+  const { user } = useUser();
+  const db = useFirestore();
+  const { toast } = useToast();
+
+  // Save the result as an alert when it succeeds
+  useEffect(() => {
+    if (state.status === 'success' && state.result && user?.uid && db) {
+      const saveAssessmentAsAlert = async () => {
+        try {
+          await addDoc(collection(db, 'userProfiles', user.uid, 'alerts'), {
+            userId: user.uid,
+            riskLevel: state.result!.riskLevel,
+            muscleZone: 'Systemic',
+            message: `AI Assessment: ${state.result!.riskScore}/100. ${state.result!.detailedAssessment.substring(0, 100)}...`,
+            timestamp: serverTimestamp(),
+          });
+          toast({
+            title: 'Report Saved',
+            description: 'Your AI assessment has been saved to your history.',
+          });
+        } catch (e) {
+          console.error('Failed to save assessment to history', e);
+        }
+      };
+      saveAssessmentAsAlert();
+    }
+  }, [state.status, state.result, user?.uid, db, toast]);
 
   return (
     <div className="mt-4">
@@ -60,7 +90,7 @@ export default function AssessmentPage() {
         <CardHeader>
           <CardTitle>AI Injury Risk Assessment</CardTitle>
           <CardDescription>
-            Provide details about your activity and condition to receive an AI-powered biomechanical risk assessment.
+            Our advanced AI analyzes your biomechanical data and provides a detailed risk profile.
           </CardDescription>
         </CardHeader>
         <form action={formAction}>
@@ -89,7 +119,7 @@ export default function AssessmentPage() {
                 id="activityDescription"
                 name="activityDescription"
                 placeholder="e.g., 'Heavy bicep curls, 3 sets of 8 reps. Felt a slight twinge in right arm.'"
-                defaultValue="Completed a 1-hour session focusing on upper body strength. Performed bench presses, overhead presses, and bicep curls with progressively heavier weights. Maintained good form but felt fatigue towards the end."
+                defaultValue="Completed a 1-hour session focusing on upper body strength. Performed bench presses, overhead presses, and bicep curls with progressively heavier weights."
                 required
               />
             </div>
@@ -99,7 +129,7 @@ export default function AssessmentPage() {
                 id="historicalSensorDataSummary"
                 name="historicalSensorDataSummary"
                 placeholder="e.g., 'Past data shows consistent uneven load favoring the left side during squats.'"
-                defaultValue="Historical data shows a tendency for right-arm dominance in lifting activities, with occasional spikes in tricep strain on the right side. Posture tilt remains minimal on average."
+                defaultValue="Historical data shows a tendency for right-arm dominance in lifting activities, with occasional spikes in tricep strain on the right side."
                 required
               />
             </div>

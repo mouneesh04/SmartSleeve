@@ -1,5 +1,6 @@
 'use server';
 
+import { ai } from '@/ai/genkit';
 import { aiInjuryRiskAssessment } from '@/ai/flows/ai-injury-risk-assessment-flow';
 import type { AIInjuryRiskAssessmentInput, AIInjuryRiskAssessmentOutput } from '@/ai/flows/ai-injury-risk-assessment-flow';
 
@@ -28,6 +29,7 @@ export async function getAIAssessment(prevState: FormState, formData: FormData):
       result,
     };
   } catch (error) {
+    console.error('AI Assessment Error:', error);
     return {
       status: 'error',
       message: 'An error occurred during the assessment.',
