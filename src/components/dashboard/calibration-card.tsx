@@ -18,7 +18,7 @@ interface CalibrationCardProps {
 }
 
 export default function CalibrationCard({ currentValues }: CalibrationCardProps) {
-  const { user } = useUser();
+  const { user, isUserLoading } = useUser();
   const db = useFirestore();
   const { toast } = useToast();
   const [isCalibrating, setIsCalibrating] = useState(false);
@@ -26,11 +26,13 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
   const [isCalibrated, setIsCalibrated] = useState(false);
 
   const handleCalibration = async () => {
+    if (isUserLoading) return;
+    
     if (!user?.uid || !db) {
       toast({
         variant: 'destructive',
         title: 'Authentication Required',
-        description: 'Please ensure you are signed in to save calibration data.',
+        description: 'Please wait for the system to confirm your identity or try signing in again.',
       });
       return;
     }
@@ -132,11 +134,13 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
 
         <Button 
           onClick={handleCalibration} 
-          disabled={isCalibrating} 
+          disabled={isCalibrating || isUserLoading} 
           className="w-full shadow-lg shadow-primary/20"
           variant={isCalibrated ? "outline" : "default"}
         >
-          {isCalibrating ? (
+          {isUserLoading ? (
+             <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Identifying User...</>
+          ) : isCalibrating ? (
             'Optimizing...'
           ) : isCalibrated ? (
             'Recalibrate Baseline'

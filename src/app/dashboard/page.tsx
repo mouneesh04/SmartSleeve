@@ -11,9 +11,10 @@ import WeeklyStrainChart from '@/components/dashboard/weekly-strain-chart';
 import HardwareConnector from '@/components/dashboard/hardware-connector';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit, addDoc, serverTimestamp } from 'firebase/firestore';
+import { Loader2 } from 'lucide-react';
 
 export default function DashboardPage() {
-  const { user } = useUser();
+  const { user, isUserLoading } = useUser();
   const db = useFirestore();
   const lastAlertTime = useRef(0);
 
@@ -95,6 +96,15 @@ export default function DashboardPage() {
     { day: 'Sat', strain: 20 },
     { day: 'Sun', strain: 15 },
   ];
+
+  if (isUserLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-2 text-muted-foreground">Initializing Biomechanical Data...</span>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
