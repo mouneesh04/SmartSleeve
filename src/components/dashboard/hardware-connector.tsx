@@ -117,32 +117,36 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             const trimmedLine = line.trim();
             if (!trimmedLine) continue;
 
-            // Parse custom Arduino format: Flex1:val Flex2:val FSR1:val Ax:val ...
-            const parts = trimmedLine.split(/\s+/);
             const dataMap: Record<string, number> = {};
-            
-            parts.forEach(part => {
-              if (part.includes(':')) {
-                const [key, val] = part.split(':');
-                if (key && val) {
-                  dataMap[key.trim()] = parseFloat(val);
-                }
-              }
-            });
+            // Robust regex to find all key-value pairs like "Key: Value" or "Key:Value"
+            const regex = /([a-zA-Z0-9]+):\s*([0-9.-]+)/g;
+            let match;
+            while ((match = regex.exec(trimmedLine)) !== null) {
+              dataMap[match[1]] = parseFloat(match[2]);
+            }
 
             if (Object.keys(dataMap).length > 0) {
               // Map sensor data to dashboard fields
-              const flexAvg = ((dataMap['Flex1'] || 0) + (dataMap['Flex2'] || 0) + (dataMap['Flex3'] || 0) + (dataMap['Flex4'] || 0)) / 4;
-              const expansion = flexAvg / 10.23; // Scale 0-1023 to 0-100
-              const pressure = (dataMap['FSR1'] || dataMap['FSR2'] || 0) / 10.23;
+              // Flex sensors (Assuming 10-bit ADC 0-1023)
+              const flexKeys = ['Flex1', 'Flex2', 'Flex3', 'Flex4'].filter(k => k in dataMap);
+              const flexSum = flexKeys.reduce((acc, k) => acc + dataMap[k], 0);
+              const flexAvg = flexKeys.length > 0 ? flexSum / flexKeys.length : 0;
+              const expansion = flexAvg / 10.23; 
+              
+              // Pressure: FSR (0-1023)
+              const fsrKeys = ['FSR1', 'FSR2'].filter(k => k in dataMap);
+              const fsrMax = fsrKeys.length > 0 ? Math.max(...fsrKeys.map(k => dataMap[k])) : 0;
+              const pressure = fsrMax / 10.23;
+
+              // Tilt: Accelerometer Ax (Typical range depends on sensor, assuming MPU6050 default)
               const Ax = dataMap['Ax'] || 0;
-              const tilt = (Ax / 16384) * 90; // Approx tilt from accelerometer
+              const tilt = (Ax / 16384) * 90; 
 
               onDataReceived({
-                expansion: Math.min(100, expansion),
-                tilt: tilt,
-                pressure: Math.min(100, pressure),
-                muscleZone: 'bicep_right' // Map to a heatmap-compatible zone
+                expansion: Math.min(100, Math.max(0, expansion)),
+                tilt: Math.max(-90, Math.min(90, tilt)),
+                pressure: Math.min(100, Math.max(0, pressure)),
+                muscleZone: 'bicep_right'
               });
             }
           }
