@@ -35,13 +35,13 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
     try {
       // @ts-ignore - Serial API might not be in types yet
       const port = await navigator.serial.requestPort();
-      await port.open({ baudRate: 115200 }); // Common for ESP32/Arduino
+      await port.open({ baudRate: 115200 }); // Matches your Arduino IDE setting
       portRef.current = port;
       setIsConnected(true);
       
       toast({
         title: 'Hardware Connected',
-        description: 'Successfully established link with the wearable device.',
+        description: 'Successfully established link with ESP32 Dev Module.',
       });
 
       readLoop();
@@ -50,7 +50,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
       toast({
         variant: 'destructive',
         title: 'Connection Failed',
-        description: 'Could not open serial port. Make sure no other app is using it.',
+        description: 'Could not open serial port. Make sure no other app (like Arduino IDE) is using it.',
       });
     }
   };
@@ -87,13 +87,41 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
 
           for (const line of lines) {
             const trimmedLine = line.trim();
-            if (trimmedLine.startsWith('{') && trimmedLine.endsWith('}')) {
-              try {
-                const data = JSON.parse(trimmedLine);
-                onDataReceived(data);
-              } catch (e) {
-                // Ignore malformed JSON chunks
+            if (!trimmedLine) continue;
+
+            // Parsing: "Flex1: 819  Flex2: 710 ... Ax: -1804  Ay: 4524  Az: -16068"
+            const parts = trimmedLine.split(/\s+/);
+            const dataMap: Record<string, number> = {};
+            
+            parts.forEach(part => {
+              if (part.includes(':')) {
+                const [key, val] = part.split(':');
+                if (key && val) {
+                  dataMap[key.trim()] = parseFloat(val);
+                }
               }
+            });
+
+            if (Object.keys(dataMap).length > 0) {
+              // Normalize data for the dashboard (0-100 range)
+              // Expansion: Average of active Flex sensors (Flex1 to Flex4)
+              const flexSum = (dataMap['Flex1'] || 0) + (dataMap['Flex2'] || 0) + (dataMap['Flex3'] || 0) + (dataMap['Flex4'] || 0);
+              const flexCount = [dataMap['Flex1'], dataMap['Flex2'], dataMap['Flex3'], dataMap['Flex4']].filter(v => v !== undefined).length || 1;
+              const expansion = (flexSum / flexCount) / 10.23; // Normalize 10-bit ADC to 100
+
+              // Pressure: FSR1 or FSR2
+              const pressure = (dataMap['FSR2'] || dataMap['FSR1'] || 0) / 10.23;
+
+              // Tilt: Simplified Ax mapping (MPU6050 range is ~16384 for 1g)
+              const Ax = dataMap['Ax'] || 0;
+              const tilt = (Ax / 16384) * 90; // Approx degrees of tilt
+
+              onDataReceived({
+                expansion: Math.min(100, expansion),
+                tilt: tilt,
+                pressure: Math.min(100, pressure),
+                muscleZone: 'Bicep/Tricep'
+              });
             }
           }
         }
@@ -131,11 +159,11 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
           </div>
           <Badge variant={isConnected ? 'default' : 'secondary'} className="gap-1">
             {isConnected ? <Activity className="h-3 w-3" /> : null}
-            {isConnected ? 'LIVE' : 'DISCONNECTED'}
+            {isConnected ? 'LIVE' : 'OFFLINE'}
           </Badge>
         </div>
         <CardDescription>
-          Connect your SmartSleeve via USB for real-time biomechanical analysis.
+          Connected via USB at 115200 baud.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -145,7 +173,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
           </Button>
         ) : (
           <Button className="w-full" onClick={connect}>
-            <LinkIcon className="mr-2 h-4 w-4" /> Pair with Device
+            <LinkIcon className="mr-2 h-4 w-4" /> Pair with SmartSleeve
           </Button>
         )}
       </CardContent>
