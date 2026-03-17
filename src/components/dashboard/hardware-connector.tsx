@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Cpu, Link as LinkIcon, Unlink, Activity, AlertCircle } from 'lucide-react';
+import { Cpu, Link as LinkIcon, Unlink, Activity, AlertCircle, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 interface HardwareData {
   expansion: number;
@@ -21,6 +22,7 @@ interface HardwareConnectorProps {
 export default function HardwareConnector({ onDataReceived }: HardwareConnectorProps) {
   const [isConnected, setIsConnected] = useState(false);
   const [isSupported, setIsSupported] = useState(true);
+  const [permissionError, setPermissionError] = useState<string | null>(null);
   const portRef = useRef<any>(null);
   const readerRef = useRef<any>(null);
   const { toast } = useToast();
@@ -32,10 +34,11 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
   }, []);
 
   const connect = async () => {
+    setPermissionError(null);
     try {
       // @ts-ignore - Serial API might not be in types yet
       const port = await navigator.serial.requestPort();
-      await port.open({ baudRate: 115200 }); // Matches your Arduino IDE setting
+      await port.open({ baudRate: 115200 });
       portRef.current = port;
       setIsConnected(true);
       
@@ -45,13 +48,18 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
       });
 
       readLoop();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Connection failed', err);
-      toast({
-        variant: 'destructive',
-        title: 'Connection Failed',
-        description: 'Could not open serial port. Make sure no other app (like Arduino IDE) is using it.',
-      });
+      
+      if (err.name === 'SecurityError') {
+        setPermissionError('Hardware access is blocked by the current environment (Permissions Policy). This usually happens in IDE previews.');
+      } else {
+        toast({
+          variant: 'destructive',
+          title: 'Connection Failed',
+          description: err.message || 'Could not open serial port. Make sure no other app is using it.',
+        });
+      }
     }
   };
 
@@ -60,7 +68,11 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
       await readerRef.current.cancel();
     }
     if (portRef.current) {
-      await portRef.current.close();
+      try {
+        await portRef.current.close();
+      } catch (e) {
+        console.error('Error closing port', e);
+      }
     }
     setIsConnected(false);
     portRef.current = null;
@@ -89,7 +101,6 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             const trimmedLine = line.trim();
             if (!trimmedLine) continue;
 
-            // Parsing: "Flex1: 819  Flex2: 710 ... Ax: -1804  Ay: 4524  Az: -16068"
             const parts = trimmedLine.split(/\s+/);
             const dataMap: Record<string, number> = {};
             
@@ -103,18 +114,14 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             });
 
             if (Object.keys(dataMap).length > 0) {
-              // Normalize data for the dashboard (0-100 range)
-              // Expansion: Average of active Flex sensors (Flex1 to Flex4)
               const flexSum = (dataMap['Flex1'] || 0) + (dataMap['Flex2'] || 0) + (dataMap['Flex3'] || 0) + (dataMap['Flex4'] || 0);
               const flexCount = [dataMap['Flex1'], dataMap['Flex2'], dataMap['Flex3'], dataMap['Flex4']].filter(v => v !== undefined).length || 1;
-              const expansion = (flexSum / flexCount) / 10.23; // Normalize 10-bit ADC to 100
+              const expansion = (flexSum / flexCount) / 10.23;
 
-              // Pressure: FSR1 or FSR2
               const pressure = (dataMap['FSR2'] || dataMap['FSR1'] || 0) / 10.23;
 
-              // Tilt: Simplified Ax mapping (MPU6050 range is ~16384 for 1g)
               const Ax = dataMap['Ax'] || 0;
-              const tilt = (Ax / 16384) * 90; // Approx degrees of tilt
+              const tilt = (Ax / 16384) * 90;
 
               onDataReceived({
                 expansion: Math.min(100, expansion),
@@ -127,10 +134,12 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
         }
       } catch (err) {
         console.error('Read error', err);
+        break;
       } finally {
         reader.releaseLock();
       }
     }
+    setIsConnected(false);
   };
 
   if (!isSupported) {
@@ -166,7 +175,25 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
           Connected via USB at 115200 baud.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        {permissionError && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Hardware Blocked</AlertTitle>
+            <AlertDescription className="text-xs space-y-2">
+              <p>{permissionError}</p>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="w-full text-xs" 
+                onClick={() => window.open(window.location.href, '_blank')}
+              >
+                <ExternalLink className="mr-2 h-3 w-3" /> Open in New Tab
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        
         {isConnected ? (
           <Button variant="outline" className="w-full" onClick={disconnect}>
             <Unlink className="mr-2 h-4 w-4" /> Disconnect Device
