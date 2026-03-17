@@ -1,11 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { CheckCircle, SlidersHorizontal, Zap, Loader2, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { Progress } from '@/components/ui/progress';
-import { useUser, useFirestore } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { collection, addDoc, serverTimestamp, doc, updateDoc } from 'firebase/firestore';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
@@ -23,16 +23,21 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
   const { toast } = useToast();
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [isCalibrated, setIsCalibrated] = useState(false);
+
+  const profileRef = useMemoFirebase(() => {
+    if (!db || !user?.uid) return null;
+    return doc(db, 'userProfiles', user.uid);
+  }, [db, user?.uid]);
+
+  const { data: profile } = useDoc(profileRef);
+  const isCalibrated = profile?.baselineCalibrationStatus || false;
 
   const handleCalibration = async () => {
-    if (isUserLoading) return;
-    
-    if (!user?.uid || !db) {
+    if (isUserLoading || !user?.uid || !db) {
       toast({
         variant: 'destructive',
         title: 'Authentication Required',
-        description: 'Please wait for the system to confirm your identity or try signing in again.',
+        description: 'Your profile is still being identified. Please wait a moment.',
       });
       return;
     }
@@ -40,7 +45,6 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
     setIsCalibrating(true);
     setProgress(0);
 
-    // Simulate PSO-based optimization calculation over 3 seconds
     const interval = setInterval(() => {
       setProgress((prev) => Math.min(prev + 5, 100));
     }, 150);
@@ -49,12 +53,10 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
       clearInterval(interval);
       
       try {
-        // Use current hardware values if available to set the baseline
         const baselineExpansion = currentValues?.expansion || 15.5;
         const baselineTilt = currentValues?.tilt || 0.5;
         const baselinePressure = currentValues?.pressure || 10.2;
 
-        // Save Baseline Data (PSO Result)
         await addDoc(collection(db, 'userProfiles', user.uid, 'baselineData'), {
           userId: user.uid,
           optimalExpansion: baselineExpansion,
@@ -63,13 +65,11 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
           createdAt: serverTimestamp(),
         });
 
-        // Update User Profile Status
         await updateDoc(doc(db, 'userProfiles', user.uid), {
           baselineCalibrationStatus: true,
         });
 
         setIsCalibrating(false);
-        setIsCalibrated(true);
         toast({
           title: 'Calibration Success',
           description: 'PSO optimization has established your personalized baseline.',
@@ -134,12 +134,12 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
 
         <Button 
           onClick={handleCalibration} 
-          disabled={isCalibrating || isUserLoading} 
+          disabled={isCalibrating || isUserLoading || !user} 
           className="w-full shadow-lg shadow-primary/20"
           variant={isCalibrated ? "outline" : "default"}
         >
           {isUserLoading ? (
-             <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Identifying User...</>
+             <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Identifying Profile...</>
           ) : isCalibrating ? (
             'Optimizing...'
           ) : isCalibrated ? (

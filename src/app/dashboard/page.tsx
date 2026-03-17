@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import CalibrationCard from '@/components/dashboard/calibration-card';
 import LiveExpansionChart from '@/components/dashboard/live-expansion-chart';
 import MuscleHeatmap from '@/components/dashboard/muscle-heatmap';
@@ -16,6 +17,7 @@ import { Loader2 } from 'lucide-react';
 export default function DashboardPage() {
   const { user, isUserLoading } = useUser();
   const db = useFirestore();
+  const router = useRouter();
   const lastAlertTime = useRef(0);
 
   // Local state for live hardware data
@@ -29,6 +31,13 @@ export default function DashboardPage() {
 
   // Keep a buffer for the live chart
   const [expansionHistory, setExpansionHistory] = useState<{ time: string; expansion: number }[]>([]);
+
+  // Enforce authentication
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/');
+    }
+  }, [user, isUserLoading, router]);
 
   const handleHardwareData = (data: any) => {
     const now = new Date();
@@ -97,11 +106,13 @@ export default function DashboardPage() {
     { day: 'Sun', strain: 15 },
   ];
 
-  if (isUserLoading) {
+  if (isUserLoading || !user) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <span className="ml-2 text-muted-foreground">Initializing Biomechanical Data...</span>
+      <div className="flex h-screen items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="h-10 w-10 animate-spin text-primary" />
+          <span className="text-lg font-medium text-muted-foreground">Authenticating Biomechanical Link...</span>
+        </div>
       </div>
     );
   }
