@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import CalibrationCard from '@/components/dashboard/calibration-card';
 import LiveExpansionChart from '@/components/dashboard/live-expansion-chart';
 import MuscleHeatmap from '@/components/dashboard/muscle-heatmap';
@@ -10,11 +10,12 @@ import SymmetryTiltGauges from '@/components/dashboard/symmetry-tilt-gauges';
 import WeeklyStrainChart from '@/components/dashboard/weekly-strain-chart';
 import HardwareConnector from '@/components/dashboard/hardware-connector';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, limit } from 'firebase/firestore';
+import { collection, query, orderBy, limit, addDoc, serverTimestamp } from 'firebase/firestore';
 
 export default function DashboardPage() {
   const { user } = useUser();
   const db = useFirestore();
+  const lastAlertTime = useRef(0);
 
   // Local state for live hardware data
   const [hardwareValues, setHardwareValues] = useState({
@@ -57,20 +58,34 @@ export default function DashboardPage() {
   const { data: realAlerts } = useCollection(alertsQuery);
 
   // Calculate severity score dynamically from hardware data
-  // Expansion (0-100) + Tilt (normalized 0-100) + Pressure (0-100) / 3
   const normalizedTilt = Math.min(100, Math.abs(hardwareValues.tilt) * 5); // 20 degrees = 100%
   const currentSeverity = hardwareValues.isLive 
     ? (hardwareValues.expansion + normalizedTilt + hardwareValues.pressure) / 3 
     : 0;
 
+  // Auto-Alert Logic: Trigger an alert in Firestore when severity is critical
+  useEffect(() => {
+    const COOLDOWN_MS = 15000; // Only one alert every 15 seconds
+    if (hardwareValues.isLive && currentSeverity > 75 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
+      if (!user?.uid || !db) return;
+      
+      lastAlertTime.current = Date.now();
+      
+      addDoc(collection(db, 'userProfiles', user.uid, 'alerts'), {
+        userId: user.uid,
+        riskLevel: 'High',
+        muscleZone: hardwareValues.muscleZone || 'Active Zone',
+        message: 'Critical strain detected from hardware sensors! Reduce load immediately.',
+        timestamp: serverTimestamp(),
+      });
+    }
+  }, [currentSeverity, hardwareValues.isLive, hardwareValues.muscleZone, user?.uid, db]);
+
   // Map the hardware muscle zone to the heatmap keys
-  // For this version, we map "Active Zone" to "bicep_right"
   const heatmapData = hardwareValues.isLive 
     ? { bicep_right: currentSeverity } 
     : {};
 
-  // For now, weekly strain shows empty as it requires historical aggregation
-  // In a full production app, this would be fetched from Firestore
   const emptyWeeklyData = [
     { day: 'Mon', strain: 0 },
     { day: 'Tue', strain: 0 },

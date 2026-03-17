@@ -118,28 +118,26 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             if (!trimmedLine) continue;
 
             const dataMap: Record<string, number> = {};
-            // Robust regex to find all key-value pairs like "Key: Value" or "Key:Value"
-            const regex = /([a-zA-Z0-9]+):\s*([0-9.-]+)/g;
+            // Robust case-insensitive regex for key-value pairs
+            const regex = /([a-zA-Z0-9]+):\s*([0-9.-]+)/gi;
             let match;
             while ((match = regex.exec(trimmedLine)) !== null) {
-              dataMap[match[1]] = parseFloat(match[2]);
+              dataMap[match[1].toLowerCase()] = parseFloat(match[2]);
             }
 
             if (Object.keys(dataMap).length > 0) {
-              // Map sensor data to dashboard fields
-              // Flex sensors (Assuming 10-bit ADC 0-1023)
-              const flexKeys = ['Flex1', 'Flex2', 'Flex3', 'Flex4'].filter(k => k in dataMap);
+              // Map sensor data to dashboard fields (case-insensitive keys)
+              const flexKeys = ['flex1', 'flex2', 'flex3', 'flex4'].filter(k => k in dataMap);
               const flexSum = flexKeys.reduce((acc, k) => acc + dataMap[k], 0);
               const flexAvg = flexKeys.length > 0 ? flexSum / flexKeys.length : 0;
-              const expansion = flexAvg / 10.23; 
+              // If your code uses a raw "expansion" key, use that too
+              const expansion = (dataMap['expansion'] || flexAvg) / 10.23; 
               
-              // Pressure: FSR (0-1023)
-              const fsrKeys = ['FSR1', 'FSR2'].filter(k => k in dataMap);
+              const fsrKeys = ['fsr1', 'fsr2', 'pressure', 'fsr'].filter(k => k in dataMap);
               const fsrMax = fsrKeys.length > 0 ? Math.max(...fsrKeys.map(k => dataMap[k])) : 0;
               const pressure = fsrMax / 10.23;
 
-              // Tilt: Accelerometer Ax (Typical range depends on sensor, assuming MPU6050 default)
-              const Ax = dataMap['Ax'] || 0;
+              const Ax = dataMap['ax'] || dataMap['tilt'] || 0;
               const tilt = (Ax / 16384) * 90; 
 
               onDataReceived({
