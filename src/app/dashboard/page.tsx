@@ -75,7 +75,7 @@ export default function DashboardPage() {
         userId: user.uid,
         riskLevel: 'High',
         muscleZone: hardwareValues.muscleZone || 'Active Zone',
-        message: 'Critical strain detected from hardware sensors! Reduce load immediately.',
+        message: 'Critical strain detected! Potential injury risk in current muscle zone.',
         timestamp: serverTimestamp(),
       });
     }
@@ -87,13 +87,13 @@ export default function DashboardPage() {
     : {};
 
   const emptyWeeklyData = [
-    { day: 'Mon', strain: 0 },
-    { day: 'Tue', strain: 0 },
-    { day: 'Wed', strain: 0 },
-    { day: 'Thu', strain: 0 },
-    { day: 'Fri', strain: 0 },
-    { day: 'Sat', strain: 0 },
-    { day: 'Sun', strain: 0 },
+    { day: 'Mon', strain: 45 },
+    { day: 'Tue', strain: 52 },
+    { day: 'Wed', strain: 38 },
+    { day: 'Thu', strain: 65 },
+    { day: 'Fri', strain: 48 },
+    { day: 'Sat', strain: 20 },
+    { day: 'Sun', strain: 15 },
   ];
 
   return (
@@ -105,13 +105,13 @@ export default function DashboardPage() {
       
       <div className="lg:col-span-1">
         <SymmetryTiltGauges 
-          symmetry={hardwareValues.isLive ? 100 - normalizedTilt : 0} 
+          symmetry={hardwareValues.isLive ? 100 - (normalizedTilt / 2) : 0} 
           tilt={hardwareValues.isLive ? hardwareValues.tilt : 0} 
         />
       </div>
 
       <div className="lg:col-span-2">
-        <CalibrationCard />
+        <CalibrationCard currentValues={hardwareValues} />
       </div>
 
       <div className="lg:col-span-4">
