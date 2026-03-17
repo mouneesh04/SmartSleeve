@@ -36,6 +36,11 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
   const connect = async () => {
     setPermissionError(null);
     try {
+      // Check if we are in an iframe which often blocks Serial API
+      if (window.self !== window.top) {
+        console.warn('Serial API might be restricted in an iframe.');
+      }
+
       // @ts-ignore - Serial API might not be in types yet
       const port = await navigator.serial.requestPort();
       await port.open({ baudRate: 115200 });
@@ -51,13 +56,14 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
     } catch (err: any) {
       console.error('Connection failed', err);
       
-      if (err.name === 'SecurityError') {
-        setPermissionError('Hardware access is blocked by the current environment (Permissions Policy). This usually happens in IDE previews.');
+      // Handle the Permissions Policy error specifically
+      if (err.name === 'SecurityError' || err.message?.includes('permissions policy')) {
+        setPermissionError('Hardware access is blocked by the browser policy in this preview. Please open the app in a new tab to connect your device.');
       } else {
         toast({
           variant: 'destructive',
           title: 'Connection Failed',
-          description: err.message || 'Could not open serial port. Make sure no other app is using it.',
+          description: err.message || 'Could not open serial port. Make sure no other app (like Arduino IDE) is using it.',
         });
       }
     }
@@ -65,7 +71,9 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
 
   const disconnect = async () => {
     if (readerRef.current) {
-      await readerRef.current.cancel();
+      try {
+        await readerRef.current.cancel();
+      } catch (e) {}
     }
     if (portRef.current) {
       try {
@@ -176,30 +184,30 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {permissionError && (
+        {permissionError ? (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Hardware Blocked</AlertTitle>
-            <AlertDescription className="text-xs space-y-2">
+            <AlertDescription className="text-xs space-y-3">
               <p>{permissionError}</p>
               <Button 
-                variant="outline" 
+                variant="destructive" 
                 size="sm" 
-                className="w-full text-xs" 
+                className="w-full text-xs font-bold" 
                 onClick={() => window.open(window.location.href, '_blank')}
               >
-                <ExternalLink className="mr-2 h-3 w-3" /> Open in New Tab
+                <ExternalLink className="mr-2 h-3 w-3" /> Open in New Tab to Pair
               </Button>
             </AlertDescription>
           </Alert>
-        )}
+        ) : null}
         
         {isConnected ? (
           <Button variant="outline" className="w-full" onClick={disconnect}>
             <Unlink className="mr-2 h-4 w-4" /> Disconnect Device
           </Button>
         ) : (
-          <Button className="w-full" onClick={connect}>
+          <Button className="w-full" onClick={connect} disabled={!!permissionError}>
             <LinkIcon className="mr-2 h-4 w-4" /> Pair with SmartSleeve
           </Button>
         )}
