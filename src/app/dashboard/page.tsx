@@ -9,7 +9,6 @@ import SeverityScoreMeter from '@/components/dashboard/severity-score-meter';
 import SymmetryTiltGauges from '@/components/dashboard/symmetry-tilt-gauges';
 import WeeklyStrainChart from '@/components/dashboard/weekly-strain-chart';
 import HardwareConnector from '@/components/dashboard/hardware-connector';
-import { useSimulatedData } from '@/hooks/use-simulated-data';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit } from 'firebase/firestore';
 
@@ -17,17 +16,8 @@ export default function DashboardPage() {
   const { user } = useUser();
   const db = useFirestore();
 
-  // Simulated data for initial state or when hardware is offline
-  const simulated = useSimulatedData();
-
   // Local state for live hardware data
-  const [hardwareValues, setHardwareValues] = useState<{
-    expansion: number;
-    tilt: number;
-    pressure: number;
-    muscleZone: string;
-    isLive: boolean;
-  }>({
+  const [hardwareValues, setHardwareValues] = useState({
     expansion: 0,
     tilt: 0,
     pressure: 0,
@@ -35,10 +25,22 @@ export default function DashboardPage() {
     isLive: false,
   });
 
+  // Keep a buffer for the live chart
+  const [expansionHistory, setExpansionHistory] = useState<{ time: string; expansion: number }[]>([]);
+
   const handleHardwareData = (data: any) => {
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    
     setHardwareValues({
       ...data,
       isLive: true,
+    });
+
+    setExpansionHistory((prev) => {
+      const newPoint = { time: timeStr, expansion: data.expansion };
+      const updated = [...prev, newPoint];
+      return updated.slice(-30); // Keep last 30 data points
     });
   };
 
@@ -54,14 +56,30 @@ export default function DashboardPage() {
 
   const { data: realAlerts } = useCollection(alertsQuery);
 
-  // Determine which values to use: Hardware if live, otherwise Simulated
+  // Calculate severity score dynamically from hardware data
+  // Expansion (0-100) + Tilt (normalized 0-100) + Pressure (0-100) / 3
+  const normalizedTilt = Math.min(100, Math.abs(hardwareValues.tilt) * 5); // 20 degrees = 100%
   const currentSeverity = hardwareValues.isLive 
-    ? (hardwareValues.expansion + Math.abs(hardwareValues.tilt) * 2) / 2 // Simple derived score
-    : simulated.severity;
+    ? (hardwareValues.expansion + normalizedTilt + hardwareValues.pressure) / 3 
+    : 0;
 
-  const currentExpansionData = hardwareValues.isLive 
-    ? [{ time: 'now', expansion: hardwareValues.expansion }, ...simulated.liveExpansion.slice(0, 9)]
-    : simulated.liveExpansion;
+  // Map the hardware muscle zone to the heatmap keys
+  // For this version, we map "Active Zone" to "bicep_right"
+  const heatmapData = hardwareValues.isLive 
+    ? { bicep_right: currentSeverity } 
+    : {};
+
+  // For now, weekly strain shows empty as it requires historical aggregation
+  // In a full production app, this would be fetched from Firestore
+  const emptyWeeklyData = [
+    { day: 'Mon', strain: 0 },
+    { day: 'Tue', strain: 0 },
+    { day: 'Wed', strain: 0 },
+    { day: 'Thu', strain: 0 },
+    { day: 'Fri', strain: 0 },
+    { day: 'Sat', strain: 0 },
+    { day: 'Sun', strain: 0 },
+  ];
 
   return (
     <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -72,8 +90,8 @@ export default function DashboardPage() {
       
       <div className="lg:col-span-1">
         <SymmetryTiltGauges 
-          symmetry={hardwareValues.isLive ? 95 : simulated.symmetry} 
-          tilt={hardwareValues.isLive ? hardwareValues.tilt : simulated.tilt} 
+          symmetry={hardwareValues.isLive ? 100 - normalizedTilt : 0} 
+          tilt={hardwareValues.isLive ? hardwareValues.tilt : 0} 
         />
       </div>
 
@@ -82,15 +100,15 @@ export default function DashboardPage() {
       </div>
 
       <div className="lg:col-span-4">
-        <LiveExpansionChart data={currentExpansionData} />
+        <LiveExpansionChart data={expansionHistory} />
       </div>
 
       <div className="lg:col-span-2">
-        <WeeklyStrainChart data={simulated.weeklyStrain} />
+        <WeeklyStrainChart data={emptyWeeklyData} />
       </div>
 
       <div className="lg:col-span-1">
-        <MuscleHeatmap data={simulated.heatmapData} />
+        <MuscleHeatmap data={heatmapData} />
       </div>
 
       <div className="lg:col-span-1">

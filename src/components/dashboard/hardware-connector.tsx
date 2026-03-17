@@ -44,7 +44,6 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
       try {
         await port.open({ baudRate: 115200 });
       } catch (openErr: any) {
-        // Handle specific case where port is busy (e.g. Arduino Serial Monitor is open)
         if (openErr.name === 'NetworkError' || openErr.message.includes('Failed to open')) {
           toast({
             variant: 'destructive',
@@ -71,7 +70,6 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
       if (err.name === 'SecurityError' || err.message?.toLowerCase().includes('permissions policy')) {
         setPermissionError('Browser security policy blocks hardware access in this preview window. Please open the app in a new tab to pair your device.');
       } else if (err.name !== 'NotFoundError' && err.name !== 'AbortError') {
-        // Ignore user cancellation (AbortError/NotFoundError), toast others
         toast({
           variant: 'destructive',
           title: 'Connection Failed',
@@ -119,6 +117,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             const trimmedLine = line.trim();
             if (!trimmedLine) continue;
 
+            // Parse custom Arduino format: Flex1:val Flex2:val FSR1:val Ax:val ...
             const parts = trimmedLine.split(/\s+/);
             const dataMap: Record<string, number> = {};
             
@@ -132,17 +131,18 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             });
 
             if (Object.keys(dataMap).length > 0) {
+              // Map sensor data to dashboard fields
               const flexAvg = ((dataMap['Flex1'] || 0) + (dataMap['Flex2'] || 0) + (dataMap['Flex3'] || 0) + (dataMap['Flex4'] || 0)) / 4;
-              const expansion = flexAvg / 10.23;
+              const expansion = flexAvg / 10.23; // Scale 0-1023 to 0-100
               const pressure = (dataMap['FSR1'] || dataMap['FSR2'] || 0) / 10.23;
               const Ax = dataMap['Ax'] || 0;
-              const tilt = (Ax / 16384) * 90;
+              const tilt = (Ax / 16384) * 90; // Approx tilt from accelerometer
 
               onDataReceived({
                 expansion: Math.min(100, expansion),
                 tilt: tilt,
                 pressure: Math.min(100, pressure),
-                muscleZone: 'Active Zone'
+                muscleZone: 'bicep_right' // Map to a heatmap-compatible zone
               });
             }
           }
