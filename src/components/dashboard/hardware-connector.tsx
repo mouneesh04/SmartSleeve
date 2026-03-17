@@ -44,8 +44,14 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
       try {
         await port.open({ baudRate: 115200 });
       } catch (openErr: any) {
+        // Handle specific case where port is busy (e.g. Arduino Serial Monitor is open)
         if (openErr.name === 'NetworkError' || openErr.message.includes('Failed to open')) {
-          throw new Error('Could not open port. Is the Arduino Serial Monitor still open? Please close it and try again.');
+          toast({
+            variant: 'destructive',
+            title: 'Port Busy',
+            description: 'Could not open port. Please close the Arduino Serial Monitor or any other apps using this device and try again.',
+          });
+          return;
         }
         throw openErr;
       }
@@ -64,7 +70,8 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
       
       if (err.name === 'SecurityError' || err.message?.toLowerCase().includes('permissions policy')) {
         setPermissionError('Browser security policy blocks hardware access in this preview window. Please open the app in a new tab to pair your device.');
-      } else {
+      } else if (err.name !== 'NotFoundError' && err.name !== 'AbortError') {
+        // Ignore user cancellation (AbortError/NotFoundError), toast others
         toast({
           variant: 'destructive',
           title: 'Connection Failed',
