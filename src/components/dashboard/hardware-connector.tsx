@@ -40,7 +40,16 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
     try {
       // @ts-ignore - Serial API might not be in types yet
       const port = await navigator.serial.requestPort();
-      await port.open({ baudRate: 115200 });
+      
+      try {
+        await port.open({ baudRate: 115200 });
+      } catch (openErr: any) {
+        if (openErr.name === 'NetworkError' || openErr.message.includes('Failed to open')) {
+          throw new Error('Could not open port. Is the Arduino Serial Monitor still open? Please close it and try again.');
+        }
+        throw openErr;
+      }
+
       portRef.current = port;
       setIsConnected(true);
       
@@ -103,7 +112,6 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             const trimmedLine = line.trim();
             if (!trimmedLine) continue;
 
-            // Parsing logic for "Flex1: VAL Flex2: VAL ... Ax: VAL ..."
             const parts = trimmedLine.split(/\s+/);
             const dataMap: Record<string, number> = {};
             
@@ -117,9 +125,8 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             });
 
             if (Object.keys(dataMap).length > 0) {
-              // Map sensor raw values to normalized dashboard values
               const flexAvg = ((dataMap['Flex1'] || 0) + (dataMap['Flex2'] || 0) + (dataMap['Flex3'] || 0) + (dataMap['Flex4'] || 0)) / 4;
-              const expansion = flexAvg / 10.23; // Normalized 0-100
+              const expansion = flexAvg / 10.23;
               const pressure = (dataMap['FSR1'] || dataMap['FSR2'] || 0) / 10.23;
               const Ax = dataMap['Ax'] || 0;
               const tilt = (Ax / 16384) * 90;
