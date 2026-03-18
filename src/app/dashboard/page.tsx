@@ -68,28 +68,33 @@ export default function DashboardPage() {
   const { data: realAlerts } = useCollection(alertsQuery);
 
   // Calculate severity score dynamically from hardware data
-  const normalizedTilt = Math.min(100, Math.abs(hardwareValues.tilt) * 5); // 20 degrees = 100%
+  // Increased weighting for pressure to ensure high-pressure events trigger alerts
+  const normalizedTilt = Math.min(100, Math.abs(hardwareValues.tilt) * 5); 
   const currentSeverity = hardwareValues.isLive 
-    ? (hardwareValues.expansion + normalizedTilt + hardwareValues.pressure) / 3 
+    ? (hardwareValues.expansion * 0.3 + normalizedTilt * 0.2 + hardwareValues.pressure * 0.5)
     : 0;
 
   // Auto-Alert Logic: Trigger an alert in Firestore when severity is critical
   useEffect(() => {
-    const COOLDOWN_MS = 15000; // Only one alert every 15 seconds
-    if (hardwareValues.isLive && currentSeverity > 75 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
+    const COOLDOWN_MS = 10000; // Trigger alert every 10 seconds if critical
+    if (hardwareValues.isLive && currentSeverity > 70 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
       if (!user?.uid || !db) return;
       
       lastAlertTime.current = Date.now();
       
+      const alertMessage = hardwareValues.pressure > 60 
+        ? 'Critical pressure detected! Immediate risk of tendon strain.'
+        : 'High biomechanical strain detected. Please check your form.';
+
       addDoc(collection(db, 'userProfiles', user.uid, 'alerts'), {
         userId: user.uid,
         riskLevel: 'High',
         muscleZone: hardwareValues.muscleZone || 'Active Zone',
-        message: 'Critical strain detected! Potential injury risk in current muscle zone.',
+        message: alertMessage,
         timestamp: serverTimestamp(),
       });
     }
-  }, [currentSeverity, hardwareValues.isLive, hardwareValues.muscleZone, user?.uid, db]);
+  }, [currentSeverity, hardwareValues.isLive, hardwareValues.muscleZone, hardwareValues.pressure, user?.uid, db]);
 
   // Map the hardware muscle zone to the heatmap keys
   const heatmapData = hardwareValues.isLive 
@@ -111,7 +116,7 @@ export default function DashboardPage() {
       <div className="flex h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
-          <span className="text-lg font-medium text-muted-foreground">Authenticating Biomechanical Link...</span>
+          <span className="text-lg font-medium text-muted-foreground">Linking Biomechanical Data...</span>
         </div>
       </div>
     );

@@ -48,7 +48,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
           toast({
             variant: 'destructive',
             title: 'Port Busy',
-            description: 'Could not open port. Please close the Arduino Serial Monitor or any other apps using this device and try again.',
+            description: 'Could not open port. Please close the Arduino Serial Monitor and try again.',
           });
           return;
         }
@@ -65,15 +65,13 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
 
       readLoop();
     } catch (err: any) {
-      console.error('Connection failed', err);
-      
       if (err.name === 'SecurityError' || err.message?.toLowerCase().includes('permissions policy')) {
-        setPermissionError('Browser security policy blocks hardware access in this preview window. Please open the app in a new tab to pair your device.');
+        setPermissionError('Browser security policy blocks hardware access. Please open the app in a new tab.');
       } else if (err.name !== 'NotFoundError' && err.name !== 'AbortError') {
         toast({
           variant: 'destructive',
           title: 'Connection Failed',
-          description: err.message || 'Could not connect. Check if another app is using the COM port.',
+          description: err.message || 'Could not connect to device.',
         });
       }
     }
@@ -118,7 +116,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             if (!trimmedLine) continue;
 
             const dataMap: Record<string, number> = {};
-            // Robust case-insensitive regex for key-value pairs
+            // Robust regex to extract key:value pairs (e.g., "FSR1: 500" or "Flex: 200")
             const regex = /([a-zA-Z0-9]+):\s*([0-9.-]+)/gi;
             let match;
             while ((match = regex.exec(trimmedLine)) !== null) {
@@ -126,24 +124,34 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             }
 
             if (Object.keys(dataMap).length > 0) {
-              // Map sensor data to dashboard fields (case-insensitive keys)
-              const flexKeys = ['flex1', 'flex2', 'flex3', 'flex4'].filter(k => k in dataMap);
+              // 1. Calculate Expansion (Average of Flex sensors)
+              const flexKeys = Object.keys(dataMap).filter(k => k.startsWith('flex'));
               const flexSum = flexKeys.reduce((acc, k) => acc + dataMap[k], 0);
-              const flexAvg = flexKeys.length > 0 ? flexSum / flexKeys.length : 0;
-              // If your code uses a raw "expansion" key, use that too
-              const expansion = (dataMap['expansion'] || flexAvg) / 10.23; 
+              const expansion = flexKeys.length > 0 ? (flexSum / flexKeys.length) / 10.23 : 0; 
               
-              const fsrKeys = ['fsr1', 'fsr2', 'pressure', 'fsr'].filter(k => k in dataMap);
-              const fsrMax = fsrKeys.length > 0 ? Math.max(...fsrKeys.map(k => dataMap[k])) : 0;
-              const pressure = fsrMax / 10.23;
+              // 2. Calculate Pressure (Detect common labels: fsr, p, pressure, load, force)
+              const pressureKeys = Object.keys(dataMap).filter(k => 
+                k.startsWith('fsr') || 
+                k === 'p' || 
+                k === 'pressure' || 
+                k === 'load' || 
+                k === 'force' ||
+                k === 'weight'
+              );
+              const pressureMax = pressureKeys.length > 0 
+                ? Math.max(...pressureKeys.map(k => dataMap[k])) 
+                : 0;
+              // Normalize 0-1023 to 0-100%
+              const pressureNormalized = pressureMax / 10.23;
 
+              // 3. Calculate Tilt (Accelerometer Ax)
               const Ax = dataMap['ax'] || dataMap['tilt'] || 0;
               const tilt = (Ax / 16384) * 90; 
 
               onDataReceived({
                 expansion: Math.min(100, Math.max(0, expansion)),
                 tilt: Math.max(-90, Math.min(90, tilt)),
-                pressure: Math.min(100, Math.max(0, pressure)),
+                pressure: Math.min(100, Math.max(0, pressureNormalized)),
                 muscleZone: 'bicep_right'
               });
             }
@@ -167,7 +175,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             <CardTitle className="text-sm">Web Serial Unsupported</CardTitle>
           </div>
           <CardDescription>
-            Please use a Chrome or Edge browser to access hardware features.
+            Please use a Chrome or Edge browser.
           </CardDescription>
         </CardHeader>
       </Card>
@@ -192,9 +200,9 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
         {permissionError || isInIframe ? (
           <Alert variant="destructive" className="bg-destructive/5">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Hardware Access Restricted</AlertTitle>
+            <AlertTitle>Action Required</AlertTitle>
             <AlertDescription className="text-xs space-y-3 pt-1">
-              <p>Hardware pairing is only allowed in a top-level browser tab.</p>
+              <p>Hardware access is restricted in this view.</p>
               <Button 
                 variant="destructive" 
                 size="sm" 
@@ -213,7 +221,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
           </Button>
         ) : (
           <Button 
-            className="w-full" 
+            className="w-full shadow-lg shadow-primary/20" 
             onClick={connect} 
             disabled={permissionError !== null || isInIframe}
           >
