@@ -17,7 +17,7 @@ import { Loader2 } from 'lucide-react';
 export default function DashboardPage() {
   const { user, isUserLoading } = useUser();
   const db = useFirestore();
-  const router = router = useRouter();
+  const router = useRouter();
   const lastAlertTime = useRef(0);
 
   // Local state for live hardware data
@@ -70,7 +70,7 @@ export default function DashboardPage() {
   // Calculate severity score dynamically from hardware data
   const normalizedTilt = Math.min(100, Math.abs(hardwareValues.tilt) * 5); 
   
-  // Refined weighting: Pressure is the primary driver of acute risk (vibration/spikes)
+  // Refined weighting: Pressure is a primary driver of acute risk
   const currentSeverity = hardwareValues.isLive 
     ? (hardwareValues.expansion * 0.25 + normalizedTilt * 0.15 + hardwareValues.pressure * 0.6)
     : 0;
