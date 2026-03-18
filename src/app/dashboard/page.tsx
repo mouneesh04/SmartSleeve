@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import CalibrationCard from '@/components/dashboard/calibration-card';
 import LiveExpansionChart from '@/components/dashboard/live-expansion-chart';
@@ -17,7 +17,7 @@ import { Loader2 } from 'lucide-react';
 export default function DashboardPage() {
   const { user, isUserLoading } = useUser();
   const db = useFirestore();
-  const router = useRouter();
+  const router = router = useRouter();
   const lastAlertTime = useRef(0);
 
   // Local state for live hardware data
@@ -39,7 +39,7 @@ export default function DashboardPage() {
     }
   }, [user, isUserLoading, router]);
 
-  const handleHardwareData = (data: any) => {
+  const handleHardwareData = useCallback((data: any) => {
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     
@@ -53,7 +53,7 @@ export default function DashboardPage() {
       const updated = [...prev, newPoint];
       return updated.slice(-30); // Keep last 30 data points
     });
-  };
+  }, []);
 
   // Real data for alerts from Firestore
   const alertsQuery = useMemoFirebase(() => {
@@ -68,23 +68,24 @@ export default function DashboardPage() {
   const { data: realAlerts } = useCollection(alertsQuery);
 
   // Calculate severity score dynamically from hardware data
-  // Increased weighting for pressure to ensure high-pressure events trigger alerts
   const normalizedTilt = Math.min(100, Math.abs(hardwareValues.tilt) * 5); 
+  
+  // Refined weighting: Pressure is the primary driver of acute risk (vibration/spikes)
   const currentSeverity = hardwareValues.isLive 
-    ? (hardwareValues.expansion * 0.3 + normalizedTilt * 0.2 + hardwareValues.pressure * 0.5)
+    ? (hardwareValues.expansion * 0.25 + normalizedTilt * 0.15 + hardwareValues.pressure * 0.6)
     : 0;
 
   // Auto-Alert Logic: Trigger an alert in Firestore when severity is critical
   useEffect(() => {
-    const COOLDOWN_MS = 10000; // Trigger alert every 10 seconds if critical
+    const COOLDOWN_MS = 8000; // Trigger alert every 8 seconds if critical
     if (hardwareValues.isLive && currentSeverity > 70 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
       if (!user?.uid || !db) return;
       
       lastAlertTime.current = Date.now();
       
       const alertMessage = hardwareValues.pressure > 60 
-        ? 'Critical pressure detected! Immediate risk of tendon strain.'
-        : 'High biomechanical strain detected. Please check your form.';
+        ? 'Critical pressure detected! Form correction required.'
+        : 'High biomechanical strain detected. Please check your limb positioning.';
 
       addDoc(collection(db, 'userProfiles', user.uid, 'alerts'), {
         userId: user.uid,

@@ -27,6 +27,12 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
   const portRef = useRef<any>(null);
   const readerRef = useRef<any>(null);
   const { toast } = useToast();
+  
+  // CRITICAL: Use a ref to keep track of the latest callback to avoid stale closures in the read loop
+  const onDataReceivedRef = useRef(onDataReceived);
+  useEffect(() => {
+    onDataReceivedRef.current = onDataReceived;
+  }, [onDataReceived]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -116,7 +122,6 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             if (!trimmedLine) continue;
 
             const dataMap: Record<string, number> = {};
-            // Robust regex to extract key:value pairs (e.g., "FSR1: 500" or "Flex: 200")
             const regex = /([a-zA-Z0-9]+):\s*([0-9.-]+)/gi;
             let match;
             while ((match = regex.exec(trimmedLine)) !== null) {
@@ -124,12 +129,10 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             }
 
             if (Object.keys(dataMap).length > 0) {
-              // 1. Calculate Expansion (Average of Flex sensors)
               const flexKeys = Object.keys(dataMap).filter(k => k.startsWith('flex'));
               const flexSum = flexKeys.reduce((acc, k) => acc + dataMap[k], 0);
               const expansion = flexKeys.length > 0 ? (flexSum / flexKeys.length) / 10.23 : 0; 
               
-              // 2. Calculate Pressure (Detect common labels: fsr, p, pressure, load, force)
               const pressureKeys = Object.keys(dataMap).filter(k => 
                 k.startsWith('fsr') || 
                 k === 'p' || 
@@ -141,14 +144,13 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
               const pressureMax = pressureKeys.length > 0 
                 ? Math.max(...pressureKeys.map(k => dataMap[k])) 
                 : 0;
-              // Normalize 0-1023 to 0-100%
               const pressureNormalized = pressureMax / 10.23;
 
-              // 3. Calculate Tilt (Accelerometer Ax)
               const Ax = dataMap['ax'] || dataMap['tilt'] || 0;
               const tilt = (Ax / 16384) * 90; 
 
-              onDataReceived({
+              // Use the ref to ensure we call the latest version of the callback
+              onDataReceivedRef.current({
                 expansion: Math.min(100, Math.max(0, expansion)),
                 tilt: Math.max(-90, Math.min(90, tilt)),
                 pressure: Math.min(100, Math.max(0, pressureNormalized)),
