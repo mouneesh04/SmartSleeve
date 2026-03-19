@@ -1,5 +1,3 @@
-'use server';
-
 /**
  * @fileOverview Core Biomechanical Algorithms for SmartSleeve
  * 
