@@ -8,6 +8,7 @@ import { Progress } from '@/components/ui/progress';
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { collection, addDoc, serverTimestamp, doc, updateDoc } from 'firebase/firestore';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { runPSOOptimization } from '@/lib/algorithms';
 
 interface CalibrationCardProps {
   currentValues?: {
@@ -46,44 +47,45 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
     setProgress(0);
 
     const interval = setInterval(() => {
-      setProgress((prev) => Math.min(prev + 5, 100));
-    }, 150);
+      setProgress((prev) => Math.min(prev + 2, 100));
+    }, 50);
 
-    setTimeout(async () => {
+    try {
+      // Use the centralized PSO algorithm
+      const results = await runPSOOptimization([
+        currentValues || { expansion: 15.5, tilt: 0.5, pressure: 0 }
+      ]);
+
       clearInterval(interval);
-      
-      try {
-        // Use real-time values from hardware if available, otherwise fallback
-        const baselineExpansion = currentValues?.expansion || 15.5;
-        const baselineTilt = currentValues?.tilt || 0.5;
-        const baselinePressure = currentValues?.pressure || 0;
+      setProgress(100);
 
-        await addDoc(collection(db, 'userProfiles', user.uid, 'baselineData'), {
-          userId: user.uid,
-          optimalExpansion: baselineExpansion,
-          optimalTilt: baselineTilt,
-          optimalPressure: baselinePressure,
-          createdAt: serverTimestamp(),
-        });
+      await addDoc(collection(db, 'userProfiles', user.uid, 'baselineData'), {
+        userId: user.uid,
+        optimalExpansion: results.optimalExpansion,
+        optimalTilt: results.optimalTilt,
+        optimalPressure: results.optimalPressure,
+        algorithmUsed: results.algorithm,
+        createdAt: serverTimestamp(),
+      });
 
-        await updateDoc(doc(db, 'userProfiles', user.uid), {
-          baselineCalibrationStatus: true,
-        });
+      await updateDoc(doc(db, 'userProfiles', user.uid), {
+        baselineCalibrationStatus: true,
+      });
 
-        setIsCalibrating(false);
-        toast({
-          title: 'Calibration Success',
-          description: 'PSO optimization has established your personalized baseline.',
-        });
-      } catch (error: any) {
-        setIsCalibrating(false);
-        toast({
-          variant: 'destructive',
-          title: 'Calibration Failed',
-          description: error.message || 'Could not save baseline data.',
-        });
-      }
-    }, 3000);
+      setIsCalibrating(false);
+      toast({
+        title: 'Calibration Success',
+        description: `PSO optimized your baseline using ${results.algorithm}.`,
+      });
+    } catch (error: any) {
+      clearInterval(interval);
+      setIsCalibrating(false);
+      toast({
+        variant: 'destructive',
+        title: 'Calibration Failed',
+        description: error.message || 'Could not save baseline data.',
+      });
+    }
   };
 
   return (

@@ -13,6 +13,7 @@ import HardwareConnector from '@/components/dashboard/hardware-connector';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit, addDoc, serverTimestamp } from 'firebase/firestore';
 import { Loader2 } from 'lucide-react';
+import { calculateSeverityScore } from '@/lib/algorithms';
 
 export default function DashboardPage() {
   const { user, isUserLoading } = useUser();
@@ -67,17 +68,14 @@ export default function DashboardPage() {
 
   const { data: realAlerts } = useCollection(alertsQuery);
 
-  // Calculate severity score dynamically from hardware data
-  const normalizedTilt = Math.min(100, Math.abs(hardwareValues.tilt) * 5); 
-  
-  // Weights: Pressure (60%), Expansion (25%), Tilt (15%)
+  // Calculate severity score using centralized algorithm
   const currentSeverity = hardwareValues.isLive 
-    ? (hardwareValues.expansion * 0.25 + normalizedTilt * 0.15 + hardwareValues.pressure * 0.6)
+    ? calculateSeverityScore(hardwareValues.expansion, hardwareValues.pressure, hardwareValues.tilt)
     : 0;
 
-  // Auto-Alert Logic: Trigger an alert in Firestore when severity is critical
+  // Auto-Alert Logic
   useEffect(() => {
-    const COOLDOWN_MS = 10000; // Trigger alert every 10 seconds if critical
+    const COOLDOWN_MS = 10000; 
     if (hardwareValues.isLive && currentSeverity > 70 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
       if (!user?.uid || !db) return;
       
@@ -131,7 +129,7 @@ export default function DashboardPage() {
       
       <div className="lg:col-span-1">
         <SymmetryTiltGauges 
-          symmetry={hardwareValues.isLive ? 100 - (normalizedTilt / 2) : 0} 
+          symmetry={hardwareValues.isLive ? 100 - (Math.abs(hardwareValues.tilt) * 2.5) : 0} 
           tilt={hardwareValues.isLive ? hardwareValues.tilt : 0} 
         />
       </div>
