@@ -28,7 +28,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
   const readerRef = useRef<any>(null);
   const { toast } = useToast();
   
-  // CRITICAL: Use a ref to keep track of the latest callback to avoid stale closures in the read loop
+  // Use a ref to keep track of the latest callback to avoid stale closures in the read loop
   const onDataReceivedRef = useRef(onDataReceived);
   useEffect(() => {
     onDataReceivedRef.current = onDataReceived;
@@ -121,35 +121,34 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
             const trimmedLine = line.trim();
             if (!trimmedLine) continue;
 
+            // Robust Regex Parser for "Key: Value" or "Key Value"
             const dataMap: Record<string, number> = {};
-            const regex = /([a-zA-Z0-9]+):\s*([0-9.-]+)/gi;
+            const regex = /([a-zA-Z0-9]+)[:\s]+([0-9.-]+)/gi;
             let match;
             while ((match = regex.exec(trimmedLine)) !== null) {
               dataMap[match[1].toLowerCase()] = parseFloat(match[2]);
             }
 
             if (Object.keys(dataMap).length > 0) {
+              // Logic for Flex Sensors (Expansion)
               const flexKeys = Object.keys(dataMap).filter(k => k.startsWith('flex'));
               const flexSum = flexKeys.reduce((acc, k) => acc + dataMap[k], 0);
-              const expansion = flexKeys.length > 0 ? (flexSum / flexKeys.length) / 10.23 : 0; 
+              const expansion = flexKeys.length > 0 ? (flexSum / flexKeys.length) / 10.23 : dataMap['expansion'] || 0; 
               
+              // Logic for FSR Sensors (Pressure)
               const pressureKeys = Object.keys(dataMap).filter(k => 
                 k.startsWith('fsr') || 
-                k === 'p' || 
-                k === 'pressure' || 
-                k === 'load' || 
-                k === 'force' ||
-                k === 'weight'
+                ['p', 'pressure', 'load', 'force', 'weight'].includes(k)
               );
               const pressureMax = pressureKeys.length > 0 
                 ? Math.max(...pressureKeys.map(k => dataMap[k])) 
                 : 0;
               const pressureNormalized = pressureMax / 10.23;
 
+              // Logic for IMU (Tilt)
               const Ax = dataMap['ax'] || dataMap['tilt'] || 0;
               const tilt = (Ax / 16384) * 90; 
 
-              // Use the ref to ensure we call the latest version of the callback
               onDataReceivedRef.current({
                 expansion: Math.min(100, Math.max(0, expansion)),
                 tilt: Math.max(-90, Math.min(90, tilt)),
@@ -211,7 +210,7 @@ export default function HardwareConnector({ onDataReceived }: HardwareConnectorP
                 className="w-full text-xs font-bold" 
                 onClick={() => window.open(window.location.href, '_blank')}
               >
-                <ExternalLink className="mr-2 h-3 w-3" /> Open in New Tab
+                <ExternalLink className="mr-2 h-3 w-3" /> Open in New Tab to Pair
               </Button>
             </AlertDescription>
           </Alert>

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { CheckCircle, SlidersHorizontal, Zap, Loader2, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -53,9 +53,10 @@ export default function CalibrationCard({ currentValues }: CalibrationCardProps)
       clearInterval(interval);
       
       try {
+        // Use real-time values from hardware if available, otherwise fallback
         const baselineExpansion = currentValues?.expansion || 15.5;
         const baselineTilt = currentValues?.tilt || 0.5;
-        const baselinePressure = currentValues?.pressure || 10.2;
+        const baselinePressure = currentValues?.pressure || 0;
 
         await addDoc(collection(db, 'userProfiles', user.uid, 'baselineData'), {
           userId: user.uid,

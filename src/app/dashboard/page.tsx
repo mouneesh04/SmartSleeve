@@ -70,14 +70,14 @@ export default function DashboardPage() {
   // Calculate severity score dynamically from hardware data
   const normalizedTilt = Math.min(100, Math.abs(hardwareValues.tilt) * 5); 
   
-  // Refined weighting: Pressure is a primary driver of acute risk
+  // Weights: Pressure (60%), Expansion (25%), Tilt (15%)
   const currentSeverity = hardwareValues.isLive 
     ? (hardwareValues.expansion * 0.25 + normalizedTilt * 0.15 + hardwareValues.pressure * 0.6)
     : 0;
 
   // Auto-Alert Logic: Trigger an alert in Firestore when severity is critical
   useEffect(() => {
-    const COOLDOWN_MS = 8000; // Trigger alert every 8 seconds if critical
+    const COOLDOWN_MS = 10000; // Trigger alert every 10 seconds if critical
     if (hardwareValues.isLive && currentSeverity > 70 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
       if (!user?.uid || !db) return;
       
@@ -97,7 +97,6 @@ export default function DashboardPage() {
     }
   }, [currentSeverity, hardwareValues.isLive, hardwareValues.muscleZone, hardwareValues.pressure, user?.uid, db]);
 
-  // Map the hardware muscle zone to the heatmap keys
   const heatmapData = hardwareValues.isLive 
     ? { bicep_right: currentSeverity } 
     : {};
@@ -117,7 +116,7 @@ export default function DashboardPage() {
       <div className="flex h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
-          <span className="text-lg font-medium text-muted-foreground">Linking Biomechanical Data...</span>
+          <span className="text-lg font-medium text-muted-foreground">Linking Biomechanical Profile...</span>
         </div>
       </div>
     );
