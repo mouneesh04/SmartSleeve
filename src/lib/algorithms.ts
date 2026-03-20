@@ -9,6 +9,7 @@
 
 /**
  * Calculates the real-time severity score based on weighted sensor inputs.
+ * Inputs should be NORMALIZED (Relative to baseline).
  * Weights: Pressure (60%), Expansion (25%), Tilt (15%)
  */
 export function calculateSeverityScore(
@@ -16,10 +17,14 @@ export function calculateSeverityScore(
   pressure: number,
   tilt: number
 ): number {
-  // Normalize tilt: 0 to 20 degrees mapped to 0-100 severity
-  const normalizedTilt = Math.min(100, Math.abs(tilt) * 5);
+  // Normalize tilt: 0 to 20 degrees mapped to 0-100 severity impact
+  const tiltImpact = Math.min(100, Math.abs(tilt) * 5);
   
-  const score = (expansion * 0.25) + (pressure * 0.60) + (normalizedTilt * 0.15);
+  // Ensure expansion and pressure are within expected 0-100 range before weighting
+  const cleanExpansion = Math.min(100, Math.max(0, expansion));
+  const cleanPressure = Math.min(100, Math.max(0, pressure));
+
+  const score = (cleanExpansion * 0.25) + (cleanPressure * 0.60) + (tiltImpact * 0.15);
   
   return Math.min(100, Math.max(0, score));
 }
@@ -32,10 +37,12 @@ export function calculateSeverityScore(
 export async function runPSOOptimization(
   sensorHistory: { expansion: number; pressure: number; tilt: number }[]
 ) {
-  // In a production environment, this would iterate over particles 
-  // to minimize the variance of 'resting' data.
-  // We simulate the computational delay and return the convergence point.
+  // Simulate computational delay for the swarm to converge
   await new Promise(resolve => setTimeout(resolve, 2000));
+
+  if (sensorHistory.length === 0) {
+    throw new Error("No sensor data available for PSO optimization.");
+  }
 
   const avgExpansion = sensorHistory.reduce((a, b) => a + b.expansion, 0) / sensorHistory.length;
   const avgPressure = sensorHistory.reduce((a, b) => a + b.pressure, 0) / sensorHistory.length;

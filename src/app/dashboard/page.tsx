@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import CalibrationCard from '@/components/dashboard/calibration-card';
 import LiveExpansionChart from '@/components/dashboard/live-expansion-chart';
@@ -12,8 +12,9 @@ import WeeklyStrainChart from '@/components/dashboard/weekly-strain-chart';
 import HardwareConnector from '@/components/dashboard/hardware-connector';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit, addDoc, serverTimestamp } from 'firebase/firestore';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Info } from 'lucide-react';
 import { calculateSeverityScore } from '@/lib/algorithms';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 
 export default function DashboardPage() {
   const { user, isUserLoading } = useUser();
@@ -30,7 +31,7 @@ export default function DashboardPage() {
     isLive: false,
   });
 
-  // Keep a buffer for the live chart
+  // Keep a buffer for the live chart (storing raw values for flexibility)
   const [expansionHistory, setExpansionHistory] = useState<{ time: string; expansion: number }[]>([]);
 
   // Enforce authentication
@@ -82,28 +83,40 @@ export default function DashboardPage() {
   const { data: realAlerts } = useCollection(alertsQuery);
 
   // Normalize live data using baseline
-  // We calculate the 'Delta' (Live - Baseline) so that resting state = 0 severity
+  // If no baseline exists, we default to 0 to prevent "High Risk" alerts before calibration
   const normalizedExpansion = activeBaseline 
     ? Math.max(0, hardwareValues.expansion - activeBaseline.optimalExpansion)
-    : hardwareValues.expansion;
+    : 0;
 
   const normalizedPressure = activeBaseline 
     ? Math.max(0, hardwareValues.pressure - activeBaseline.optimalPressure)
-    : hardwareValues.pressure;
+    : 0;
 
   const normalizedTilt = activeBaseline 
     ? hardwareValues.tilt - activeBaseline.optimalTilt
-    : hardwareValues.tilt;
+    : 0;
+
+  // Transform raw history into normalized history for the chart
+  const normalizedChartData = useMemo(() => {
+    return expansionHistory.map(point => ({
+      ...point,
+      expansion: activeBaseline 
+        ? Math.max(0, point.expansion - activeBaseline.optimalExpansion)
+        : 0
+    }));
+  }, [expansionHistory, activeBaseline]);
 
   // Calculate severity score using normalized inputs
-  const currentSeverity = hardwareValues.isLive 
+  // We only calculate if we have a baseline and live data
+  const currentSeverity = (hardwareValues.isLive && activeBaseline) 
     ? calculateSeverityScore(normalizedExpansion, normalizedPressure, normalizedTilt)
     : 0;
 
   // Auto-Alert Logic
   useEffect(() => {
     const COOLDOWN_MS = 10000; 
-    if (hardwareValues.isLive && currentSeverity > 75 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
+    // Only trigger alerts if we have a valid baseline to avoid false positives
+    if (activeBaseline && hardwareValues.isLive && currentSeverity > 75 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
       if (!user?.uid || !db) return;
       
       lastAlertTime.current = Date.now();
@@ -120,7 +133,7 @@ export default function DashboardPage() {
         timestamp: serverTimestamp(),
       });
     }
-  }, [currentSeverity, hardwareValues.isLive, hardwareValues.muscleZone, normalizedPressure, user?.uid, db]);
+  }, [currentSeverity, hardwareValues.isLive, hardwareValues.muscleZone, normalizedPressure, user?.uid, db, activeBaseline]);
 
   const heatmapData = hardwareValues.isLive 
     ? { bicep_right: currentSeverity } 
@@ -149,6 +162,17 @@ export default function DashboardPage() {
 
   return (
     <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {!activeBaseline && hardwareValues.isLive && (
+        <div className="md:col-span-2 lg:col-span-4">
+          <Alert variant="default" className="bg-primary/10 border-primary/20">
+            <Info className="h-4 w-4 text-primary" />
+            <AlertDescription className="text-sm font-medium">
+              Hardware detected. Please complete <strong>System Calibration</strong> below to enable accurate risk monitoring.
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
+
       <div className="lg:col-span-1 space-y-4">
         <HardwareConnector onDataReceived={handleHardwareData} />
         <SeverityScoreMeter score={currentSeverity} />
@@ -166,7 +190,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="lg:col-span-4">
-        <LiveExpansionChart data={expansionHistory} />
+        <LiveExpansionChart data={normalizedChartData} />
       </div>
 
       <div className="lg:col-span-2">
