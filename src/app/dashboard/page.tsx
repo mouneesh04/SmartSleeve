@@ -40,6 +40,19 @@ export default function DashboardPage() {
     }
   }, [user, isUserLoading, router]);
 
+  // Fetch the latest baseline data to normalize live readings
+  const baselineQuery = useMemoFirebase(() => {
+    if (!db || !user?.uid) return null;
+    return query(
+      collection(db, 'userProfiles', user.uid, 'baselineData'),
+      orderBy('createdAt', 'desc'),
+      limit(1)
+    );
+  }, [db, user?.uid]);
+
+  const { data: baselineData } = useCollection(baselineQuery);
+  const activeBaseline = baselineData?.[0];
+
   const handleHardwareData = useCallback((data: any) => {
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -68,20 +81,34 @@ export default function DashboardPage() {
 
   const { data: realAlerts } = useCollection(alertsQuery);
 
-  // Calculate severity score using centralized algorithm
+  // Normalize live data using baseline
+  // We calculate the 'Delta' (Live - Baseline) so that resting state = 0 severity
+  const normalizedExpansion = activeBaseline 
+    ? Math.max(0, hardwareValues.expansion - activeBaseline.optimalExpansion)
+    : hardwareValues.expansion;
+
+  const normalizedPressure = activeBaseline 
+    ? Math.max(0, hardwareValues.pressure - activeBaseline.optimalPressure)
+    : hardwareValues.pressure;
+
+  const normalizedTilt = activeBaseline 
+    ? hardwareValues.tilt - activeBaseline.optimalTilt
+    : hardwareValues.tilt;
+
+  // Calculate severity score using normalized inputs
   const currentSeverity = hardwareValues.isLive 
-    ? calculateSeverityScore(hardwareValues.expansion, hardwareValues.pressure, hardwareValues.tilt)
+    ? calculateSeverityScore(normalizedExpansion, normalizedPressure, normalizedTilt)
     : 0;
 
   // Auto-Alert Logic
   useEffect(() => {
     const COOLDOWN_MS = 10000; 
-    if (hardwareValues.isLive && currentSeverity > 70 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
+    if (hardwareValues.isLive && currentSeverity > 75 && Date.now() - lastAlertTime.current > COOLDOWN_MS) {
       if (!user?.uid || !db) return;
       
       lastAlertTime.current = Date.now();
       
-      const alertMessage = hardwareValues.pressure > 60 
+      const alertMessage = normalizedPressure > 40 
         ? 'Critical pressure detected! Form correction required.'
         : 'High biomechanical strain detected. Please check your limb positioning.';
 
@@ -93,7 +120,7 @@ export default function DashboardPage() {
         timestamp: serverTimestamp(),
       });
     }
-  }, [currentSeverity, hardwareValues.isLive, hardwareValues.muscleZone, hardwareValues.pressure, user?.uid, db]);
+  }, [currentSeverity, hardwareValues.isLive, hardwareValues.muscleZone, normalizedPressure, user?.uid, db]);
 
   const heatmapData = hardwareValues.isLive 
     ? { bicep_right: currentSeverity } 
@@ -129,8 +156,8 @@ export default function DashboardPage() {
       
       <div className="lg:col-span-1">
         <SymmetryTiltGauges 
-          symmetry={hardwareValues.isLive ? 100 - (Math.abs(hardwareValues.tilt) * 2.5) : 0} 
-          tilt={hardwareValues.isLive ? hardwareValues.tilt : 0} 
+          symmetry={hardwareValues.isLive ? 100 - (Math.abs(normalizedTilt) * 2.5) : 0} 
+          tilt={hardwareValues.isLive ? normalizedTilt : 0} 
         />
       </div>
 
