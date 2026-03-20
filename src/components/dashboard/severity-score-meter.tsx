@@ -30,17 +30,17 @@ export default function SeverityScoreMeter({ score }: { score: number }) {
   const chartData = [{ name: 'score', value: score, fill: `var(--color-${level})` }];
 
   return (
-    <Card className="flex flex-col">
+    <Card className="flex flex-col h-full">
       <CardHeader className="items-center pb-0">
         <CardTitle>Severity Score</CardTitle>
         <CardDescription>{chartConfig[level].label} Risk Detected</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
-        <ChartContainer config={chartConfig} className="mx-auto aspect-square h-full max-h-[250px]">
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square h-full max-h-[200px]">
           <RadialBarChart
             data={chartData}
-            startAngle={-90}
-            endAngle={270}
+            startAngle={90}
+            endAngle={90 + (360 * (score / 100))}
             innerRadius="80%"
             outerRadius="110%"
             barSize={16}
@@ -61,14 +61,14 @@ export default function SeverityScoreMeter({ score }: { score: number }) {
                       <tspan
                         x={viewBox.cx}
                         y={viewBox.cy}
-                        className="fill-foreground text-5xl font-bold"
+                        className="fill-foreground text-4xl font-bold"
                       >
-                        {chartData[0].value.toFixed(0)}
+                        {score.toFixed(0)}
                       </tspan>
                       <tspan
                         x={viewBox.cx}
-                        y={(viewBox.cy || 0) + 24}
-                        className="fill-muted-foreground"
+                        y={(viewBox.cy || 0) + 20}
+                        className="fill-muted-foreground text-xs"
                       >
                         /100
                       </tspan>
@@ -80,11 +80,11 @@ export default function SeverityScoreMeter({ score }: { score: number }) {
           </RadialBarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex-col gap-2 text-sm pt-4">
+      <CardFooter className="flex-col gap-2 text-sm pt-2">
         <div className="flex items-center gap-2 font-medium leading-none">
-          Trending up by 5.2% this week <TrendingUp className="h-4 w-4" />
+          Live monitoring active <TrendingUp className="h-4 w-4" />
         </div>
-        <div className="leading-none text-muted-foreground">Showing real-time risk assessment</div>
+        <div className="leading-none text-muted-foreground text-[10px]">Showing real-time risk assessment</div>
       </CardFooter>
     </Card>
   );

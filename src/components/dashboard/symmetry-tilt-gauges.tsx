@@ -29,27 +29,26 @@ function Gauge({
 }) {
   const chartData = [{ name: 'value', value, fill: 'var(--color-value)' }];
   return (
-    <div className="flex flex-col items-center">
-      <ChartContainer config={config} className="mx-auto aspect-square h-32">
+    <div className="flex flex-col items-center flex-1">
+      <ChartContainer config={config} className="mx-auto aspect-square h-32 w-full">
         <RadialBarChart
           data={chartData}
-          startAngle={-90}
-          endAngle={90}
-          innerRadius="80%"
-          outerRadius="110%"
-          barSize={12}
-          cy="70%"
+          startAngle={90}
+          endAngle={90 + (360 * (Math.min(value, max) / max))}
+          innerRadius="75%"
+          outerRadius="100%"
+          barSize={10}
         >
-          <PolarGrid gridType="circle" radialLines={false} stroke="none" polarRadius={[86, 74]} />
-          <RadialBar dataKey="value" background cornerRadius={10} domain={[0, max]} />
+          <PolarGrid gridType="circle" radialLines={false} stroke="none" polarRadius={[45, 35]} />
+          <RadialBar dataKey="value" background cornerRadius={5} />
           <Label
             content={({ viewBox }) => {
               if (viewBox && 'cx' in viewBox && 'cy' in viewBox) {
                 return (
                   <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle" dominantBaseline="middle">
-                    <tspan x={viewBox.cx} y={(viewBox.cy || 0)} className="fill-foreground text-2xl font-bold">
+                    <tspan x={viewBox.cx} y={(viewBox.cy || 0)} className="fill-foreground text-xl font-bold">
                       {value.toFixed(0)}
-                      {units}
+                      <tspan className="text-[10px] font-normal">{units}</tspan>
                     </tspan>
                   </text>
                 );
@@ -58,21 +57,21 @@ function Gauge({
           />
         </RadialBarChart>
       </ChartContainer>
-      <p className="text-sm font-medium text-muted-foreground -mt-4">{label}</p>
+      <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground -mt-4">{label}</p>
     </div>
   );
 }
 
 export default function SymmetryTiltGauges({ symmetry, tilt }: { symmetry: number; tilt: number }) {
   return (
-    <Card>
+    <Card className="h-full">
       <CardHeader>
         <CardTitle>Form Analysis</CardTitle>
-        <CardDescription>Real-time load symmetry and posture tilt.</CardDescription>
+        <CardDescription>Real-time posture monitoring.</CardDescription>
       </CardHeader>
-      <CardContent className="flex justify-around items-center pt-2">
-        <Gauge value={symmetry} config={symmetryChartConfig} label="Load Symmetry" units="%" max={100} />
-        <Gauge value={Math.abs(tilt)} config={tiltChartConfig} label="Posture Tilt" units="°" max={20} />
+      <CardContent className="flex justify-around items-center pt-0 pb-6">
+        <Gauge value={symmetry} config={symmetryChartConfig} label="Symmetry" units="%" max={100} />
+        <Gauge value={Math.abs(tilt)} config={tiltChartConfig} label="Tilt" units="°" max={90} />
       </CardContent>
     </Card>
   );
